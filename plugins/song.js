@@ -2,52 +2,57 @@
 const { cmd } = require('../command');
 const yts = require('yt-search');
 
-// ==========================================
-// AHMED-MD DOWNLOADER CONFIGURATION
-// ==========================================
+// ============================================
+// AHMED-MD | ROYAL DIAMOND DOWNLOADER
+// ============================================
 
-const API_BASE = 'https://3-25-100-233.sslip.io';
+const CONFIG = {
+    API_URL: 'https://3-25-100-233.sslip.io',
 
-// APNI NAYI API KEY YAHAN PASTE KARO
-const API_KEY = 'PASTE_YOUR_NEW_API_KEY_HERE';
+    // Paste your NEW API key between these quotes
+    API_KEY: 'PASTE_YOUR_NEW_API_KEY_HERE',
 
-const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
+    FOOTER: '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ',
+
+    TIMEOUT: 120000
+};
+
 const HEADER = '╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮';
-const LINE = '╰━━━━━━━━━━━━━━━━━━╯';
+const BOTTOM = '╰━━━━━━━━━━━━━━━━━━╯';
 
-// ==========================================
-// MESSAGE DESIGN
-// ==========================================
-
-function royal(lines = []) {
-    return `${HEADER}
-┃
-${lines.map(line => `┃ ${line}`).join('\n')}
-${LINE}
-
-${FOOTER}`;
+function panel(lines = []) {
+    return [
+        HEADER,
+        '┃',
+        ...lines.map(x => `┃ ${x}`),
+        BOTTOM,
+        '',
+        CONFIG.FOOTER
+    ].join('\n');
 }
 
-// ==========================================
+// ============================================
 // API KEY
-// ==========================================
+// ============================================
 
-function getApiKey() {
+function apiKey() {
+    const key = String(CONFIG.API_KEY || '').trim();
+
     if (
-        !API_KEY ||
-        API_KEY === 'PASTE_YOUR_NEW_API_KEY_HERE'
+        !key ||
+        key === 'PASTE_YOUR_NEW_API_KEY_HERE'
     ) {
         throw new Error('API_KEY_MISSING');
     }
 
-    return API_KEY;
+    return key;
 }
 
-// ==========================================
-// YOUTUBE URL / ID VALIDATION
-// ==========================================
+// ============================================
+// YOUTUBE ID
+// ============================================
 
-function getYouTubeId(input) {
+function getVideoId(input) {
     const value = input.trim();
 
     if (/^[a-zA-Z0-9_-]{11}$/.test(value)) {
@@ -58,48 +63,37 @@ function getYouTubeId(input) {
         const url = new URL(value);
         const host = url.hostname.toLowerCase();
 
-        if (
-            host === 'youtu.be' ||
-            host === 'www.youtu.be'
-        ) {
-            const id = url.pathname.split('/').filter(Boolean)[0];
-            return /^[a-zA-Z0-9_-]{11}$/.test(id || '')
-                ? id
-                : null;
-        }
+        let id = '';
 
-        const validHosts = [
+        if (host === 'youtu.be' || host === 'www.youtu.be') {
+            id = url.pathname.split('/').filter(Boolean)[0] || '';
+        } else if ([
             'youtube.com',
             'www.youtube.com',
             'm.youtube.com',
             'youtube-nocookie.com',
             'www.youtube-nocookie.com'
-        ];
+        ].includes(host)) {
+            id = url.searchParams.get('v') || '';
 
-        if (!validHosts.includes(host)) return null;
+            if (!id) {
+                const parts = url.pathname.split('/').filter(Boolean);
 
-        let id = url.searchParams.get('v');
-
-        if (!id) {
-            const parts = url.pathname.split('/').filter(Boolean);
-
-            if (['shorts', 'embed', 'live'].includes(parts[0])) {
-                id = parts[1];
+                if (['shorts', 'embed', 'live'].includes(parts[0])) {
+                    id = parts[1] || '';
+                }
             }
         }
 
-        return /^[a-zA-Z0-9_-]{11}$/.test(id || '')
-            ? id
-            : null;
-
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
     } catch {
         return null;
     }
 }
 
-// ==========================================
+// ============================================
 // YOUTUBE SEARCH
-// ==========================================
+// ============================================
 
 async function searchYouTube(query) {
     const result = await yts(query);
@@ -112,12 +106,27 @@ async function searchYouTube(query) {
     return videos[0];
 }
 
-// ==========================================
-// DOWNLOAD FROM API
-// ==========================================
+// ============================================
+// API ERROR HANDLER
+// ============================================
 
-async function downloadMedia(videoId, type) {
-    const key = getApiKey();
+async function apiError(response) {
+    const body = await response.text();
+
+    try {
+        const json = JSON.parse(body);
+        return json.error || json.message || `HTTP_${response.status}`;
+    } catch {
+        return body.slice(0, 200) || `HTTP_${response.status}`;
+    }
+}
+
+// ============================================
+// DOWNLOAD ENGINE
+// ============================================
+
+async function download(videoId, type) {
+    const key = apiKey();
 
     const params = new URLSearchParams({
         url: videoId,
@@ -128,43 +137,29 @@ async function downloadMedia(videoId, type) {
     });
 
     const response = await fetch(
-        `${API_BASE}/download?${params.toString()}`,
+        `${CONFIG.API_URL}/download?${params.toString()}`,
         {
             method: 'GET',
             headers: {
                 'X-API-Key': key
             },
-            signal: AbortSignal.timeout(120000)
+            signal: AbortSignal.timeout(CONFIG.TIMEOUT)
         }
     );
 
     if (!response.ok) {
-        let message = `HTTP_${response.status}`;
-
-        try {
-            const data = await response.json();
-            message = data.error || data.message || message;
-        } catch {}
-
-        throw new Error(message);
+        throw new Error(await apiError(response));
     }
 
-    const contentType = (
+    const mime = (
         response.headers.get('content-type') || ''
     ).toLowerCase();
 
     if (
-        contentType.includes('application/json') ||
-        contentType.includes('text/html')
+        mime.includes('application/json') ||
+        mime.includes('text/html')
     ) {
-        let message = 'MEDIA_UNAVAILABLE';
-
-        try {
-            const data = await response.json();
-            message = data.error || data.message || message;
-        } catch {}
-
-        throw new Error(message);
+        throw new Error(await apiError(response));
     }
 
     const buffer = Buffer.from(await response.arrayBuffer());
@@ -173,23 +168,20 @@ async function downloadMedia(videoId, type) {
         throw new Error('EMPTY_FILE');
     }
 
-    return {
-        buffer,
-        contentType
-    };
+    return { buffer, mime };
 }
 
-// ==========================================
-// ERROR HANDLER
-// ==========================================
+// ============================================
+// FRIENDLY ERROR MESSAGES
+// ============================================
 
-function errorText(error) {
-    const errors = {
+function friendlyError(error) {
+    const messages = {
         API_KEY_MISSING:
-            'ᴀᴘɪ ᴋᴇʏ ᴍɪssɪɴɢ. ᴘʟᴜɢɪɴ ᴍᴇɪɴ ᴀᴘɪ ᴋᴇʏ ᴀᴅᴅ ᴋᴀʀᴏ.',
+            'ᴀᴘɪ ᴋᴇʏ ᴘʟᴜɢɪɴ ᴍᴇɪɴ ᴀᴅᴅ ɴᴀʜɪ ᴋɪ.',
 
         NO_RESULTS:
-            'ɴᴏ ʀᴇsᴜʟᴛs ғᴏᴜɴᴅ. ᴀɴᴏᴛʜᴇʀ ɴᴀᴍᴇ ᴛʀʏ ᴋᴀʀᴏ.',
+            'ɴᴏ ʀᴇsᴜʟᴛs ғᴏᴜɴᴅ.',
 
         EMPTY_FILE:
             'ᴀᴘɪ ɴᴇ ᴇᴍᴘᴛʏ ғɪʟᴇ ʀᴇᴛᴜʀɴ ᴋɪ.',
@@ -210,46 +202,42 @@ function errorText(error) {
             'ᴅᴀɪʟʏ ᴀᴘɪ ʟɪᴍɪᴛ ᴄᴏᴍᴘʟᴇᴛᴇ ʜᴏ ɢᴀʏɪ.',
 
         rate_limited:
-            'ᴀᴘɪ ʙᴜsʏ ʜᴀɪ. ᴛʜᴏʀɪ ᴅᴀɪʀ ʙᴀᴀᴅ ᴛʀʏ ᴋᴀʀᴏ.',
+            'ᴀᴘɪ ʙᴜsʏ ʜᴀɪ. ʙᴀᴀᴅ ᴍᴇɪɴ ᴛʀʏ ᴋᴀʀᴏ.',
 
         media_unavailable:
-            'ᴍᴇᴅɪᴀ ᴀᴠᴀɪʟᴀʙʟᴇ ɴᴀʜɪ ʜᴀɪ.'
+            'ᴍᴇᴅɪᴀ ᴀᴠᴀɪʟᴀʙʟᴇ ɴᴀʜɪ.'
     };
 
-    return errors[error.message] ||
-        `ᴇʀʀᴏʀ: ${String(error.message).slice(0, 250)}`;
+    return messages[error.message] ||
+        `ᴇʀʀᴏʀ: ${String(error.message).slice(0, 180)}`;
 }
 
-// ==========================================
-// MAIN DOWNLOAD FUNCTION
-// ==========================================
+// ============================================
+// MAIN DOWNLOAD HANDLER
+// ============================================
 
-async function handleDownload(
-    conn,
-    mek,
-    from,
-    query,
-    type,
-    reply
-) {
+async function processDownload(conn, mek, from, query, type, reply) {
     try {
         if (!query || !query.trim()) {
-            return reply(royal([
-                '❌ ᴘʟᴇᴀsᴇ ᴇɴᴛᴇʀ sᴏɴɢ ᴏʀ ᴠɪᴅᴇᴏ ɴᴀᴍᴇ.',
+            return reply(panel([
+                '❌ ᴇɴᴛᴇʀ ᴀ sᴏɴɢ ᴏʀ ᴠɪᴅᴇᴏ ɴᴀᴍᴇ.',
                 '',
-                `ᴇxᴀᴍᴘʟᴇ: .${type === 'audio' ? 'song' : 'video'} ʙᴇʟɪᴇᴠᴇʀ`
+                type === 'audio'
+                    ? 'ᴜsᴀɢᴇ: .song ʙᴇʟɪᴇᴠᴇʀ'
+                    : 'ᴜsᴀɢᴇ: .video ᴠɪᴅᴇᴏ ɴᴀᴍᴇ'
             ]));
         }
 
-        await reply(royal([
+        apiKey();
+
+        await reply(panel([
             `🔎 sᴇᴀʀᴄʜɪɴɢ ${type === 'audio' ? 'sᴏɴɢ' : 'ᴠɪᴅᴇᴏ'}...`,
             '⏳ ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ.'
         ]));
 
-        let videoId = getYouTubeId(query);
+        let videoId = getVideoId(query);
         let title = query.trim();
 
-        // Search by name if input is not a YouTube ID/URL
         if (!videoId) {
             const result = await searchYouTube(query.trim());
 
@@ -261,27 +249,23 @@ async function handleDownload(
             throw new Error('NO_RESULTS');
         }
 
-        // Download media
-        const media = await downloadMedia(videoId, type);
+        const media = await download(videoId, type);
 
-        const caption = royal([
+        const caption = panel([
             '✅ ᴅᴏᴡɴʟᴏᴀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ',
             '',
             `🎵 ᴛɪᴛʟᴇ: ${title}`,
             `📁 ᴛʏᴘᴇ: ${type.toUpperCase()}`
         ]);
 
-        // Send audio
         if (type === 'audio') {
-            const mime = media.contentType.startsWith('audio/')
-                ? media.contentType.split(';')[0]
-                : 'audio/mpeg';
-
             await conn.sendMessage(
                 from,
                 {
                     audio: media.buffer,
-                    mimetype: mime,
+                    mimetype: media.mime.startsWith('audio/')
+                        ? media.mime.split(';')[0]
+                        : 'audio/mpeg',
                     fileName: 'AHMED-MD-Song.mp3',
                     ptt: false
                 },
@@ -289,18 +273,14 @@ async function handleDownload(
             );
 
             await reply(caption);
-
         } else {
-            // Send video
-            const mime = media.contentType.startsWith('video/')
-                ? media.contentType.split(';')[0]
-                : 'video/mp4';
-
             await conn.sendMessage(
                 from,
                 {
                     video: media.buffer,
-                    mimetype: mime,
+                    mimetype: media.mime.startsWith('video/')
+                        ? media.mime.split(';')[0]
+                        : 'video/mp4',
                     fileName: 'AHMED-MD-Video.mp4',
                     caption
                 },
@@ -309,59 +289,45 @@ async function handleDownload(
         }
 
     } catch (error) {
-        console.error('[AHMED-MD DOWNLOADER]', error);
+        console.error('[AHMED-MD DOWNLOAD]', error);
 
-        await reply(royal([
+        await reply(panel([
             '❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ.',
             '',
-            errorText(error)
+            friendlyError(error)
         ]));
     }
 }
 
-// ==========================================
+// ============================================
 // SONG COMMAND
-// ==========================================
+// ============================================
 
 cmd({
     pattern: 'song',
     alias: ['play'],
-    desc: 'Search and download audio',
+    desc: 'Search and download authorized audio',
     category: 'download'
 }, async (conn, mek, m, { from, q, reply }) => {
-    await handleDownload(
-        conn,
-        mek,
-        from,
-        q,
-        'audio',
-        reply
-    );
+    await processDownload(conn, mek, from, q, 'audio', reply);
 });
 
-// ==========================================
+// ============================================
 // VIDEO COMMAND
-// ==========================================
+// ============================================
 
 cmd({
     pattern: 'video',
     alias: ['ytv'],
-    desc: 'Search and download video',
+    desc: 'Search and download authorized video',
     category: 'download'
 }, async (conn, mek, m, { from, q, reply }) => {
-    await handleDownload(
-        conn,
-        mek,
-        from,
-        q,
-        'video',
-        reply
-    );
+    await processDownload(conn, mek, from, q, 'video', reply);
 });
 
-// ==========================================
-// API USAGE COMMAND
-// ==========================================
+// ============================================
+// API USAGE
+// ============================================
 
 cmd({
     pattern: 'usage',
@@ -369,22 +335,20 @@ cmd({
     category: 'download'
 }, async (conn, mek, m, { reply }) => {
     try {
-        const key = getApiKey();
-
-        const response = await fetch(`${API_BASE}/usage`, {
+        const response = await fetch(`${CONFIG.API_URL}/usage`, {
             headers: {
-                'X-API-Key': key
+                'X-API-Key': apiKey()
             },
             signal: AbortSignal.timeout(20000)
         });
 
         if (!response.ok) {
-            throw new Error(`HTTP_${response.status}`);
+            throw new Error(await apiError(response));
         }
 
         const data = await response.json();
 
-        await reply(royal([
+        await reply(panel([
             '📊 ᴀᴘɪ ᴜsᴀɢᴇ',
             '',
             JSON.stringify(data).slice(0, 1000)
@@ -393,10 +357,10 @@ cmd({
     } catch (error) {
         console.error('[AHMED-MD USAGE]', error);
 
-        await reply(royal([
+        await reply(panel([
             '❌ ᴜsᴀɢᴇ ᴄʜᴇᴄᴋ ғᴀɪʟᴇᴅ.',
             '',
-            errorText(error)
+            friendlyError(error)
         ]));
     }
 });
