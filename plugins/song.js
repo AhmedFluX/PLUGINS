@@ -1,335 +1,286 @@
 
 const { cmd } = require('../command');
+const yts = require('yt-search');
 
-const BASE = 'https://archive.org';
-const MAX_SIZE = 15 * 1024 * 1024;
-const TIMEOUT = 25000;
+const API_BASE = 'https://3-25-100-233.sslip.io';
 
-// Only licences that permit redistribution/remixing.
-function isAllowedLicense(url = '') {
-    try {
-        const parsed = new URL(url);
-        if (parsed.hostname !== 'creativecommons.org') return false;
+const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
+const HEADER = '╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮';
+const LINE = '╰━━━━━━━━━━━━━━━━━━╯';
 
-        const path = parsed.pathname.toLowerCase().replace(/\/+$/, '');
-
-        return /^\/licenses\/(by|by-sa)\/(1\.0|2\.0|2\.5|3\.0|4\.0)$/.test(path) ||
-               /^\/publicdomain\/(zero|mark)\/1\.0$/.test(path);
-    } catch {
-        return false;
-    }
+function box(lines = []) {
+    return `${HEADER}\n┃\n${lines.map(x => `┃ ${x}`).join('\n')}\n${LINE}\n\n${FOOTER}`;
 }
 
-async function getJSON(url) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT);
-
-    try {
-        const response = await fetch(url, {
-            signal: controller.signal,
-            headers: { 'User-Agent': 'AHMED-MD-SongPlugin/1.0' }
-        });
-
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-        }
-
-        return await response.json();
-    } finally {
-        clearTimeout(timer);
-    }
+function getApiKey() {
+    const key = process.env.ZEFRON_API_KEY;
+    if (!key) throw new Error('API_KEY_MISSING');
+    return key;
 }
 
-function cleanText(value = '') {
-    return String(value)
-        .replace(/[\u0000-\u001F\u007F]/g, '')
-        .replace(/[<>]/g, '')
-        .trim();
-}
+function extractYouTubeId(input) {
+    const value = input.trim();
 
-function getIdentifier(input) {
-    try {
-        const url = new URL(input);
-        if (!['archive.org', 'www.archive.org'].includes(url.hostname)) {
-            return null;
-        }
-
-        const parts = url.pathname.split('/').filter(Boolean);
-
-        if (parts[0] === 'details' || parts[0] === 'download') {
-            return parts[1] || null;
-        }
-
-        return null;
-    } catch {
-        return null;
-    }
-}
-
-async function searchArchive(term) {
-    const safeTerm = term
-        .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 80);
-
-    if (!safeTerm) return [];
-
-    const query = `mediatype:audio AND title:"${safeTerm.replace(/"/g, '')}"`;
-
-    const params = new URLSearchParams({
-        q: query,
-        'fl[]': 'identifier',
-        'fl[]': 'title',
-        rows: '15',
-        output: 'json'
-    });
-
-    const data = await getJSON(
-        `${BASE}/advancedsearch.php?${params.toString()}`
-    );
-
-    return data?.response?.docs || [];
-}
-
-async function getTrack(identifier) {
-    if (!/^[a-zA-Z0-9._-]+$/.test(identifier)) {
-        throw new Error('Invalid Archive item ID.');
-    }
-
-    const data = await getJSON(`${BASE}/metadata/${encodeURIComponent(identifier)}`);
-
-    if (!data || !data.metadata || !Array.isArray(data.files)) {
-        throw new Error('Item metadata not found.');
-    }
-
-    const metadata = data.metadata;
-    const license = metadata.licenseurl || '';
-
-    if (!isAllowedLicense(license)) {
-        throw new Error('This item does not have a supported redistribution licence.');
-    }
-
-    const audioFiles = data.files
-        .filter(file => {
-            const name = String(file.name || '').toLowerCase();
-            const format = String(file.format || '').toLowerCase();
-
-            if (!/\.(mp3|m4a|ogg|oga|flac)$/i.test(name)) return false;
-            if (name.includes('_meta') || name.includes('spectrogram')) return false;
-            if (file.source === 'metadata') return false;
-
-            const size = Number(file.size || 0);
-            return size > 0 && size <= MAX_SIZE;
-        })
-        .sort((a, b) => {
-            const extA = String(a.name).toLowerCase().endsWith('.mp3') ? 0 : 1;
-            const extB = String(b.name).toLowerCase().endsWith('.mp3') ? 0 : 1;
-            return extA - extB;
-        });
-
-    if (!audioFiles.length) {
-        throw new Error('No supported audio file under 15 MB was found.');
-    }
-
-    return {
-        title: cleanText(metadata.title || identifier),
-        creator: cleanText(metadata.creator || 'Unknown'),
-        license,
-        identifier,
-        file: audioFiles[0]
-    };
-}
-
-async function downloadTrack(identifier, filename) {
-    const url = `${BASE}/download/${encodeURIComponent(identifier)}/${filename
-        .split('/')
-        .map(encodeURIComponent)
-        .join('/')}`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT);
+    if (/^[a-zA-Z0-9_-]{11}$/.test(value)) return value;
 
     try {
-        const response = await fetch(url, {
-            signal: controller.signal,
-            headers: { 'User-Agent': 'AHMED-MD-SongPlugin/1.0' }
-        });
+        const url = new URL(value);
+        const host = url.hostname.toLowerCase();
 
-        if (!response.ok) {
-            throw new Error(`Audio download failed: HTTP ${response.status}`);
+        if (
+            host === 'youtu.be' ||
+            host === 'www.youtu.be'
+        ) {
+            const id = url.pathname.split('/').filter(Boolean)[0];
+            return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? id : null;
         }
 
-        const declaredSize = Number(response.headers.get('content-length') || 0);
+        if (
+            host === 'youtube.com' ||
+            host === 'www.youtube.com' ||
+            host === 'm.youtube.com' ||
+            host === 'youtube-nocookie.com' ||
+            host === 'www.youtube-nocookie.com'
+        ) {
+            let id = url.searchParams.get('v');
 
-        if (declaredSize > MAX_SIZE) {
-            throw new Error('Audio file is larger than 15 MB.');
-        }
-
-        const arrayBuffer = await response.arrayBuffer();
-
-        if (!arrayBuffer.byteLength || arrayBuffer.byteLength > MAX_SIZE) {
-            throw new Error('Invalid or oversized audio file.');
-        }
-
-        return Buffer.from(arrayBuffer);
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
-async function sendTrack(conn, from, track, reply) {
-    const audio = await downloadTrack(track.identifier, track.file.name);
-
-    const extension = track.file.name.split('.').pop().toLowerCase();
-
-    const mimetype = {
-        mp3: 'audio/mpeg',
-        m4a: 'audio/mp4',
-        ogg: 'audio/ogg',
-        oga: 'audio/ogg',
-        flac: 'audio/flac'
-    }[extension] || 'application/octet-stream';
-
-    await conn.sendMessage(from, {
-        audio,
-        mimetype,
-        fileName: `${track.title}.${extension}`,
-        contextInfo: {
-            externalAdReply: {
-                title: 'AHMED-MD AUDIO',
-                body: track.title,
-                mediaType: 2,
-                sourceUrl: `${BASE}/details/${track.identifier}`
-            }
-        }
-    }, { quoted: reply });
-}
-
-cmd({
-    pattern: 'song',
-    alias: ['play', 'music'],
-    desc: 'Search and download licensed audio',
-    category: 'download',
-    react: '🎵'
-}, async (conn, mek, m, { from, q, reply }) => {
-    try {
-        if (!q) {
-            return reply(
-`╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ 🎵 ᴀᴜᴅɪᴏ ᴅᴏᴡɴʟᴏᴀᴅᴇʀ
-┃
-┃ ᴜsᴀɢᴇ:
-┃ .song song name
-┃ .play song name
-┃ .music archive link
-┃
-╰━━━━━━━━━━━━━━━━━━╯
-
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-            );
-        }
-
-        const input = q.trim();
-
-        await conn.sendMessage(from, {
-            react: { text: '🔎', key: mek.key }
-        }).catch(() => {});
-
-        let track;
-
-        const identifier = getIdentifier(input);
-
-        if (identifier) {
-            track = await getTrack(identifier);
-        } else {
-            const results = await searchArchive(input);
-
-            if (!results.length) {
-                return reply(
-`╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ ❌ ɴᴏ ʀᴇsᴜʟᴛs ғᴏᴜɴᴅ
-┃
-┃ ᴛʀʏ ᴀɴᴏᴛʜᴇʀ ᴛɪᴛʟᴇ.
-╰━━━━━━━━━━━━━━━━━━╯
-
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-                );
-            }
-
-            let lastError = null;
-
-            for (const result of results) {
-                try {
-                    track = await getTrack(result.identifier);
-                    if (track) break;
-                } catch (error) {
-                    lastError = error;
+            if (!id) {
+                const parts = url.pathname.split('/').filter(Boolean);
+                if (['shorts', 'embed', 'live'].includes(parts[0])) {
+                    id = parts[1];
                 }
             }
 
-            if (!track) {
-                return reply(
-`╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ ❌ ɴᴏ ᴇʟɪɢɪʙʟᴇ ᴀᴜᴅɪᴏ
-┃
-┃ ᴛʜᴇ sᴇᴀʀᴄʜ ʀᴇsᴜʟᴛs
-┃ ᴅɪᴅ ɴᴏᴛ ᴘᴀss ᴛʜᴇ
-┃ ʟɪᴄᴇɴᴄᴇ ᴏʀ ғɪʟᴇ ᴄʜᴇᴄᴋ.
-┃
-┃ ᴅᴇᴛᴀɪʟ: ${cleanText(lastError?.message || 'No supported audio')}
-╰━━━━━━━━━━━━━━━━━━╯
+            return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? id : null;
+        }
+    } catch {}
 
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-                );
-            }
+    return null;
+}
+
+async function searchYouTube(query) {
+    const result = await yts(query);
+    const videos = result.videos || [];
+
+    if (!videos.length) {
+        throw new Error('NO_RESULTS');
+    }
+
+    return videos[0];
+}
+
+async function downloadMedia(videoId, type) {
+    const apiKey = getApiKey();
+
+    const params = new URLSearchParams({
+        url: videoId,
+        type,
+        filename: type === 'audio'
+            ? 'AHMED-MD-Song'
+            : 'AHMED-MD-Video'
+    });
+
+    const response = await fetch(
+        `${API_BASE}/download?${params.toString()}`,
+        {
+            headers: {
+                'X-API-Key': apiKey
+            },
+            signal: AbortSignal.timeout(120000)
+        }
+    );
+
+    if (!response.ok) {
+        let error = `HTTP_${response.status}`;
+
+        try {
+            const data = await response.json();
+            error = data.error || data.message || error;
+        } catch {}
+
+        throw new Error(error);
+    }
+
+    const contentType = (
+        response.headers.get('content-type') || ''
+    ).toLowerCase();
+
+    if (
+        contentType.includes('application/json') ||
+        contentType.includes('text/html')
+    ) {
+        let message = 'MEDIA_UNAVAILABLE';
+
+        try {
+            const data = await response.json();
+            message = data.error || data.message || message;
+        } catch {}
+
+        throw new Error(message);
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+
+    if (!buffer.length) {
+        throw new Error('EMPTY_FILE');
+    }
+
+    return {
+        buffer,
+        contentType
+    };
+}
+
+function getErrorMessage(error) {
+    const errors = {
+        API_KEY_MISSING: 'ᴀᴘɪ ᴋᴇʏ ᴍɪssɪɴɢ ʜᴀɪ. ʜᴇʀᴏᴋᴜ ᴄᴏɴғɪɢ ᴠᴀʀs ᴄʜᴇᴄᴋ ᴋᴀʀᴏ.',
+        NO_RESULTS: 'ɴᴏ sᴇᴀʀᴄʜ ʀᴇsᴜʟᴛs ғᴏᴜɴᴅ.',
+        EMPTY_FILE: 'ᴀᴘɪ ɴᴇ ᴇᴍᴘᴛʏ ғɪʟᴇ ʀᴇᴛᴜʀɴ ᴋɪ.',
+        invalid_api_key: 'ᴀᴘɪ ᴋᴇʏ ɪɴᴠᴀʟɪᴅ ʜᴀɪ.',
+        api_key_expired: 'ᴀᴘɪ ᴋᴇʏ ᴇxᴘɪʀᴇ ʜᴏ ɢᴀʏɪ.',
+        api_key_blocked: 'ᴀᴘɪ ᴋᴇʏ ʙʟᴏᴄᴋ ʜᴀɪ.',
+        ip_blocked: 'sᴇʀᴠᴇʀ ɪᴘ ʙʟᴏᴄᴋ ʜᴀɪ.',
+        daily_limit_reached: 'ᴅᴀɪʟʏ ᴀᴘɪ ʟɪᴍɪᴛ ᴄᴏᴍᴘʟᴇᴛᴇ ʜᴏ ɢᴀʏɪ.',
+        rate_limited: 'ᴀᴘɪ ʙᴜsʏ ʜᴀɪ. ᴛʜᴏʀɪ ᴅᴀɪʀ ʙᴀᴀᴅ ᴛʀʏ ᴋᴀʀᴏ.',
+        media_unavailable: 'ᴍᴇᴅɪᴀ ᴀᴠᴀɪʟᴀʙʟᴇ ɴᴀʜɪ ʜᴀɪ.'
+    };
+
+    return errors[error.message] ||
+        `ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ: ${error.message}`;
+}
+
+async function handleDownload(conn, mek, from, q, type, reply) {
+    try {
+        if (!q || !q.trim()) {
+            return reply(box([
+                '❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ sᴏɴɢ ᴏʀ ᴠɪᴅᴇᴏ ɴᴀᴍᴇ.',
+                '',
+                `ᴇxᴀᴍᴘʟᴇ: .${type === 'audio' ? 'song' : 'video'} ʙᴇʟɪᴇᴠᴇʀ`
+            ]));
         }
 
-        await conn.sendMessage(from, {
-            react: { text: '⬇️', key: mek.key }
-        }).catch(() => {});
+        await reply(box([
+            `🔎 sᴇᴀʀᴄʜɪɴɢ ${type === 'audio' ? 'sᴏɴɢ' : 'ᴠɪᴅᴇᴏ'}...`,
+            '⏳ ᴘʟᴇᴀsᴇ ᴡᴀɪᴛ.'
+        ]));
 
-        await sendTrack(conn, from, track, mek);
+        let videoId = extractYouTubeId(q);
+        let title = q.trim();
+        let thumbnail = '';
 
-        await conn.sendMessage(from, {
-            text:
-`╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ ✅ ᴀᴜᴅɪᴏ sᴇɴᴛ
-┃
-┃ 🎵 ᴛɪᴛʟᴇ: ${track.title}
-┃ 👤 ᴄʀᴇᴀᴛᴏʀ: ${track.creator}
-┃ 📜 ʟɪᴄᴇɴᴄᴇ: ${track.license}
-┃
-┃ 🔗 ${BASE}/details/${track.identifier}
-╰━━━━━━━━━━━━━━━━━━╯
+        if (!videoId) {
+            const result = await searchYouTube(q.trim());
+            videoId = result.videoId;
+            title = result.title;
+            thumbnail = result.thumbnail || '';
+        }
 
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-        }, { quoted: mek });
+        if (!videoId) {
+            throw new Error('NO_RESULTS');
+        }
 
-        await conn.sendMessage(from, {
-            react: { text: '✅', key: mek.key }
-        }).catch(() => {});
+        const media = await downloadMedia(videoId, type);
+
+        const caption = box([
+            '✅ ᴅᴏᴡɴʟᴏᴀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ',
+            '',
+            `🎵 ᴛɪᴛʟᴇ: ${title}`,
+            `📁 ᴛʏᴘᴇ: ${type.toUpperCase()}`,
+            `🔗 ɪᴅ: ${videoId}`
+        ]);
+
+        if (type === 'audio') {
+            await conn.sendMessage(
+                from,
+                {
+                    audio: media.buffer,
+                    mimetype: 'audio/mpeg',
+                    fileName: 'AHMED-MD-Song.mp3',
+                    ptt: false
+                },
+                { quoted: mek }
+            );
+
+            await reply(caption);
+        } else {
+            await conn.sendMessage(
+                from,
+                {
+                    video: media.buffer,
+                    mimetype: media.contentType.startsWith('video/')
+                        ? media.contentType.split(';')[0]
+                        : 'video/mp4',
+                    fileName: 'AHMED-MD-Video.mp4',
+                    caption
+                },
+                { quoted: mek }
+            );
+        }
 
     } catch (error) {
-        console.error('[SONG PLUGIN ERROR]', error);
+        console.error('[AHMED-MD DOWNLOADER]', error);
 
-        await conn.sendMessage(from, {
-            text:
-`╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ ❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ
-┃
-┃ ᴇʀʀᴏʀ: ${cleanText(error.message || 'Unknown error')}
-┃
-┃ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.
-╰━━━━━━━━━━━━━━━━━━╯
+        await reply(box([
+            '❌ ᴅᴏᴡɴʟᴏᴀᴅ ғᴀɪʟᴇᴅ.',
+            '',
+            getErrorMessage(error)
+        ]));
+    }
+}
 
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-        }, { quoted: mek }).catch(() => {});
+// SONG / PLAY
+cmd({
+    pattern: 'song',
+    alias: ['play','music'],
+    desc: 'Search and download audio',
+    category: 'download'
+}, async (conn, mek, m, { from, q, reply }) => {
+    await handleDownload(conn, mek, from, q, 'audio', reply);
+});
+
+// VIDEO
+cmd({
+    pattern: 'video',
+    alias: ['ytv'],
+    desc: 'Search and download video',
+    category: 'download'
+}, async (conn, mek, m, { from, q, reply }) => {
+    await handleDownload(conn, mek, from, q, 'video', reply);
+});
+
+// API USAGE
+cmd({
+    pattern: 'usage',
+    desc: 'Check API usage',
+    category: 'download'
+}, async (conn, mek, m, { reply }) => {
+    try {
+        const apiKey = getApiKey();
+
+        const response = await fetch(`${API_BASE}/usage`, {
+            headers: {
+                'X-API-Key': apiKey
+            },
+            signal: AbortSignal.timeout(20000)
+        });
+
+        if (!response.ok) {
+            throw new Error(`USAGE_HTTP_${response.status}`);
+        }
+
+        const data = await response.json();
+
+        await reply(box([
+            '📊 ᴀᴘɪ ᴜsᴀɢᴇ',
+            '',
+            JSON.stringify(data).slice(0, 1000)
+        ]));
+
+    } catch (error) {
+        console.error('[AHMED-MD USAGE]', error);
+        await reply(box([
+            '❌ ᴜsᴀɢᴇ ᴄʜᴇᴄᴋ ғᴀɪʟᴇᴅ.',
+            getErrorMessage(error)
+        ]));
     }
 });
-4
