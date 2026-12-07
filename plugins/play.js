@@ -18,7 +18,7 @@ ${FOOTER}
 cmd({
     pattern: 'play',
     alias: ['song', 'music'],
-    desc: 'Search songs by name',
+    desc: 'Search and play songs',
     category: 'download',
     react: '🎵',
     filename: __filename
@@ -27,7 +27,7 @@ cmd({
         if (!text) {
             return await reply(frame(
                 '❌ ᴘʟᴇᴀsᴇ ᴘʀᴏᴠɪᴅᴇ ᴀ sᴏɴɢ ɴᴀᴍᴇ.\n\n' +
-                'ᴜsᴀɢᴇ: .ᴘʟᴀʏ ᴘᴀsᴏᴏʀɪ'
+                'ᴜsᴀɢᴇ: .ᴘʟᴀʏ ᴀᴜᴅɪᴏ'
             ));
         }
 
@@ -53,26 +53,28 @@ cmd({
 
         const song = data.results[0];
 
-        const message = `
-╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
-┃
-┃ 🎵 ᴛɪᴛʟᴇ: ${song.title}
-┃
-┃ 🎤 ᴄʜᴀɴɴᴇʟ: ${song.channel}
-┃
-┃ ⏱️ ᴅᴜʀᴀᴛɪᴏɴ: ${song.duration}
-┃
-┃ 👁️ ᴠɪᴇᴡs: ${song.views}
-┃
-┃ 🔗 ʟɪɴᴋ:
-┃ ${song.url}
-┃
-╰━━━━━━━━━━━━━━╯
-${FOOTER}`;
+        if (!song.audioUrl) {
+            return await reply(frame(
+                '⚠️ sᴏɴɢ ғᴏᴜɴᴅ ᴏɴ ʏᴏᴜᴛᴜʙᴇ, ʙᴜᴛ ᴀᴜᴅɪᴏ ɪs ɴᴏᴛ ᴀᴠᴀɪʟᴀʙʟᴇ ɪɴ ᴏᴜʀ ᴀᴜᴅɪᴏ ʟɪʙʀᴀʀʏ.'
+            ));
+        }
+
+        const audioURL = new URL(song.audioUrl);
+
+        if (
+            audioURL.hostname !== 'ahmed-song-api.vercel.app' ||
+            !audioURL.pathname.startsWith('/audio/')
+        ) {
+            return await reply(frame(
+                '❌ ɪɴᴠᴀʟɪᴅ ᴀᴜᴅɪᴏ ᴜʀʟ.'
+            ));
+        }
 
         await conn.sendMessage(from, {
-            image: { url: song.thumbnail },
-            caption: message
+            audio: { url: song.audioUrl },
+            mimetype: 'audio/mpeg',
+            fileName: `${song.title || 'AHMED-MD'}.mp3`,
+            ptt: false
         }, { quoted: mek });
 
     } catch (error) {
@@ -80,7 +82,7 @@ ${FOOTER}`;
 
         await reply(frame(
             '💢 sᴏᴍᴇᴛʜɪɴɢ ᴡᴇɴᴛ ᴡʀᴏɴɢ.\n' +
-            'ᴀᴘɪ ᴍᴀʏ ʙᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.\n\n' +
+            'ᴀᴜᴅɪᴏ ᴄᴏᴜʟᴅ ɴᴏᴛ ʙᴇ sᴇɴᴛ.\n\n' +
             `ᴇʀʀᴏʀ: ${error.message}`
         ));
     }
