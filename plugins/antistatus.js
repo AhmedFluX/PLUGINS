@@ -1,126 +1,176 @@
-const { cmd } = require('../command')
-const fs = require('fs')
-const path = require('path')
 
-const dbPath = path.join(__dirname, '../lib/antistatus.json')
+const { cmd } = require('../command');
+const fs = require('fs');
+const path = require('path');
+
+const dbPath = path.join(__dirname, '../lib/antistatus.json');
+
+const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
+
+const frame = (message) => `
+╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
+┃
+${message.split('\n').map(line => `┃ ${line}`).join('\n')}
+┃
+╰━━━━━━━━━━━━━━━━━━━━╯
+${FOOTER}`;
 
 function loadDB() {
     try {
-        if (!fs.existsSync(dbPath)) return { modes: {}, warns: {} }
-        return JSON.parse(fs.readFileSync(dbPath, 'utf8'))
-    } catch { return { modes: {}, warns: {} } }
+        if (!fs.existsSync(dbPath)) {
+            return { modes: {}, warns: {} };
+        }
+
+        const data = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+
+        return {
+            modes: data.modes || {},
+            warns: data.warns || {}
+        };
+    } catch (error) {
+        console.error('ANTISTATUS DB ERROR:', error);
+        return { modes: {}, warns: {} };
+    }
 }
-function saveDB(data) { fs.writeFileSync(dbPath, JSON.stringify(data, null, 2)) }
+
+function saveDB(data) {
+    const dir = path.dirname(dbPath);
+
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+    }
+
+    fs.writeFileSync(dbPath, JSON.stringify(data, null, 2));
+}
+
+async function checkGroupAdmin(conn, from, mek, m) {
+    try {
+        const metadata = await conn.groupMetadata(from);
+
+        const sender =
+            m?.sender ||
+            mek?.key?.participant ||
+            mek?.participant;
+
+        if (!sender) return false;
+
+        const senderNumber = sender.split('@')[0].split(':')[0];
+
+        return metadata.participants.some(participant => {
+            const participantId = participant.id || '';
+            const participantNumber = participantId
+                .split('@')[0]
+                .split(':')[0];
+
+            const isSameUser =
+                participantId === sender ||
+                participantNumber === senderNumber;
+
+            const isAdmin =
+                participant.admin === 'admin' ||
+                participant.admin === 'superadmin';
+
+            return isSameUser && isAdmin;
+        });
+
+    } catch (error) {
+        console.error('ADMIN CHECK ERROR:', error);
+        return false;
+    }
+}
 
 cmd({
     pattern: 'antistatus',
-    desc: 'Anti group status',
+    desc: 'Anti group status protection',
     category: 'group',
     react: '🛡️',
     filename: __filename
-}, async (conn, mek, m, { from, q, reply, isGroup, isAdmins, isBotAdmins }) => {
+}, async (conn, mek, m, {
+    from,
+    q,
+    reply,
+    isGroup
+}) => {
     try {
-        if (!isGroup) return reply('❌ Yeh command sirf group me chalegi.')
-        if (!isAdmins) return reply('❌ Sirf group admin ye command use kar sakta hai.')
+        if (!isGroup) {
+            return reply(frame('❌ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ᴏɴʟʏ ᴡᴏʀᴋs ɪɴ ɢʀᴏᴜᴘs.'));
+        }
 
-        const arg = (q || '').trim().toLowerCase()
-        const db = loadDB()
+        // Direct group metadata admin verification
+        const isGroupAdmin = await checkGroupAdmin(conn, from, mek, m);
+
+        if (!isGroupAdmin) {
+            return reply(frame('❌ ᴏɴʟʏ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.'));
+        }
+
+        const arg = (q || '').trim().toLowerCase();
+        const db = loadDB();
 
         if (arg === 'on' || arg === 'null') {
-            db.modes[from] = 'null'
-            saveDB(db)
-            return reply('✅ *Anti Status ON*\n_Mode: Delete_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ')
+            db.modes[from] = 'null';
+            saveDB(db);
+
+            return reply(frame(
+                '✅ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴇɴᴀʙʟᴇᴅ\n' +
+                'ᴍᴏᴅᴇ: ᴅᴇʟᴇᴛᴇ'
+            ));
         }
 
         if (arg === 'warn') {
-            db.modes[from] = 'warn'
-            saveDB(db)
-            return reply('✅ *Anti Status ON*\n_Mode: Warn_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ')
+            db.modes[from] = 'warn';
+            saveDB(db);
+
+            return reply(frame(
+                '✅ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴇɴᴀʙʟᴇᴅ\n' +
+                'ᴍᴏᴅᴇ: ᴡᴀʀɴ + ᴅᴇʟᴇᴛᴇ'
+            ));
         }
 
         if (arg === 'kick') {
-            db.modes[from] = 'kick'
-            saveDB(db)
-            return reply('✅ *Anti Status ON*\n_Mode: Kick_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ')
+            db.modes[from] = 'kick';
+            saveDB(db);
+
+            return reply(frame(
+                '✅ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴇɴᴀʙʟᴇᴅ\n' +
+                'ᴍᴏᴅᴇ: ᴋɪᴄᴋ + ᴅᴇʟᴇᴛᴇ'
+            ));
         }
 
         if (arg === 'off') {
-            delete db.modes[from]
-            db.warns[from] = {}
-            saveDB(db)
-            return reply('_Anti Status OFF_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ')
+            delete db.modes[from];
+            db.warns[from] = {};
+            saveDB(db);
+
+            return reply(frame('❌ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴅɪsᴀʙʟᴇᴅ'));
         }
 
         if (arg === 'reset') {
-            db.warns[from] = {}
-            saveDB(db)
-            return reply('_All warns reset for this group_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ')
+            db.warns[from] = {};
+            saveDB(db);
+
+            return reply(frame('✅ ᴀʟʟ ɢʀᴏᴜᴘ ᴡᴀʀɴɪɴɢs ʀᴇsᴇᴛ'));
         }
 
-        const mode = db.modes[from]
-        const status = mode ? `✅ ON — Mode: *${mode}*` : '❌ OFF'
-        return reply(
-`╭━━〔 🛡️ AHMED-MD ANTI STATUS 〕━━╮
-┃
-┃ *Anti Status:* ${status}
-┃
-┃ *Usage:*
-┃ .antistatus on - Sirf Delete
-┃ .antistatus warn - Warn + Delete
-┃ .antistatus kick - Kick + Delete
-┃ .antistatus off - Band
-┃ .antistatus reset - Warns Reset
-┃
-╰━━━━━━━━━━━━━━━━━━━━╯
+        const mode = db.modes[from];
+        const status = mode
+            ? `✅ ᴏɴ — ${mode.toUpperCase()}`
+            : '❌ ᴏғғ';
 
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
-        )
+        return reply(frame(
+            `🛡️ ᴀɴᴛɪ sᴛᴀᴛᴜs: ${status}\n\n` +
+            'ᴜsᴀɢᴇ:\n' +
+            '.antistatus on — ᴅᴇʟᴇᴛᴇ\n' +
+            '.antistatus warn — ᴡᴀʀɴ + ᴅᴇʟᴇᴛᴇ\n' +
+            '.antistatus kick — ᴋɪᴄᴋ + ᴅᴇʟᴇᴛᴇ\n' +
+            '.antistatus off — ᴅɪsᴀʙʟᴇ\n' +
+            '.antistatus reset — ʀᴇsᴇᴛ ᴡᴀʀɴs'
+        ));
 
-    } catch (e) {
-        console.log('AHMED-MD ANTISTATUS ERROR:', e)
-        reply(`❌ *Failed*\n\n${e.message}\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`)
+    } catch (error) {
+        console.error('AHMED-MD ANTISTATUS ERROR:', error);
+
+        return reply(frame(
+            `❌ ᴄᴏᴍᴍᴀɴᴅ ғᴀɪʟᴇᴅ\n\n${error.message}`
+        ));
     }
-})
-
-// ─── ANTI STATUS HANDLER ───
-// AHMED-MD me 'on text' wala system plugin se nahi hota,
-// ye logic index.js me messages.upsert wali jagah lagana hoga:
-
-/*
-const db = JSON.parse(fs.readFileSync('./lib/antistatus.json', 'utf8'))
-const mode = db.modes[from]
-if (mode && isGroup) {
-    const innerMsg = mek.message
-    const isGroupStatus = !!innerMsg?.groupStatusMessageV2 || innerMsg?.extendedTextMessage?.contextInfo?.isGroupStatus === true
-    if (isGroupStatus) {
-        // 1. Delete karo
-        await conn.sendMessage(from, { delete: { remoteJid: from, fromMe: false, id: mek.key.id, participant: sender } })
-
-        if (mode === 'null') return
-
-        if (mode === 'kick') {
-            await conn.sendMessage(from, { text: `🚫 @${sender.split('@')[0]}\n_Removed for sharing status in this group._\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`, mentions: [sender] })
-            await conn.groupParticipantsUpdate(from, [sender], 'remove')
-            return
-        }
-
-        if (mode === 'warn') {
-            const warns = db.warns[from] || {}
-            const current = (warns[sender] || 0) + 1
-            warns[sender] = current
-            db.warns[from] = warns
-            fs.writeFileSync('./lib/antistatus.json', JSON.stringify(db, null, 2))
-
-            if (current < 3) {
-                await conn.sendMessage(from, { text: `⚠️ @${sender.split('@')[0]}\n\n*Warning ${current}/3* — Do not share status!\n_${3 - current} warning(s) left before kick_\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`, mentions: [sender] })
-            } else {
-                warns[sender] = 0
-                db.warns[from] = warns
-                fs.writeFileSync('./lib/antistatus.json', JSON.stringify(db, null, 2))
-                await conn.sendMessage(from, { text: `🚫 @${sender.split('@')[0]}\n\n*3/3 Warnings reached!*\n_Removed from group for sharing status._\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`, mentions: [sender] })
-                await conn.groupParticipantsUpdate(from, [sender], 'remove')
-            }
-        }
-    }
-}
-*/ 
+});
