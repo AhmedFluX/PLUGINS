@@ -13,7 +13,8 @@ const frame = (message) => `
 ${message.split('\n').map(line => `┃ ${line}`).join('\n')}
 ┃
 ╰━━━━━━━━━━━━━━━━━━━━╯
-${FOOTER}`;
+${FOOTER}
+`;
 
 function loadDB() {
     try {
@@ -34,47 +35,75 @@ function loadDB() {
 }
 
 function saveDB(data) {
-    const dir = path.dirname(dbPath);
+    const directory = path.dirname(dbPath);
 
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(directory)) {
+        fs.mkdirSync(directory, { recursive: true });
     }
 
     fs.writeFileSync(dbPath, JSON.stringify(data, null, 2));
+}
+
+function normalizeJid(jid) {
+    if (!jid) return '';
+
+    return String(jid)
+        .toLowerCase()
+        .trim()
+        .split(':')[0];
 }
 
 async function checkGroupAdmin(conn, from, mek, m) {
     try {
         const metadata = await conn.groupMetadata(from);
 
-        const sender =
-            m?.sender ||
-            mek?.key?.participant ||
-            mek?.participant;
+        const senderIds = [
+            m?.sender,
+            mek?.key?.participant,
+            mek?.key?.participantAlt,
+            mek?.participant,
+            mek?.key?.remoteJid
+        ].filter(Boolean).map(normalizeJid);
 
-        if (!sender) return false;
+        const participants = metadata.participants || [];
 
-        const senderNumber = sender.split('@')[0].split(':')[0];
+        const participant = participants.find(p => {
+            const participantIds = [
+                p.id,
+                p.lid,
+                p.phoneNumber
+            ].filter(Boolean).map(normalizeJid);
 
-        return metadata.participants.some(participant => {
-            const participantId = participant.id || '';
-            const participantNumber = participantId
-                .split('@')[0]
-                .split(':')[0];
-
-            const isSameUser =
-                participantId === sender ||
-                participantNumber === senderNumber;
-
-            const isAdmin =
-                participant.admin === 'admin' ||
-                participant.admin === 'superadmin';
-
-            return isSameUser && isAdmin;
+            return senderIds.some(sender =>
+                participantIds.includes(sender)
+            );
         });
 
+        const ownerIds = [
+            metadata.owner,
+            metadata.subjectOwner
+        ].filter(Boolean).map(normalizeJid);
+
+        const isGroupOwner = ownerIds.some(owner =>
+            senderIds.includes(owner)
+        );
+
+        const isAdmin = participant &&
+            ['admin', 'superadmin'].includes(participant.admin);
+
+        console.log('ANTISTATUS ADMIN CHECK:', {
+            group: from,
+            senderIds,
+            participant,
+            groupOwner: metadata.owner,
+            isGroupOwner,
+            isAdmin
+        });
+
+        return Boolean(isGroupOwner || isAdmin);
+
     } catch (error) {
-        console.error('ADMIN CHECK ERROR:', error);
+        console.error('ANTISTATUS ADMIN ERROR:', error);
         return false;
     }
 }
@@ -93,14 +122,22 @@ cmd({
 }) => {
     try {
         if (!isGroup) {
-            return reply(frame('❌ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ᴏɴʟʏ ᴡᴏʀᴋs ɪɴ ɢʀᴏᴜᴘs.'));
+            return reply(frame(
+                '❌ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ ᴏɴʟʏ ᴡᴏʀᴋs ɪɴ ɢʀᴏᴜᴘs.'
+            ));
         }
 
-        // Direct group metadata admin verification
-        const isGroupAdmin = await checkGroupAdmin(conn, from, mek, m);
+        const allowed = await checkGroupAdmin(
+            conn,
+            from,
+            mek,
+            m
+        );
 
-        if (!isGroupAdmin) {
-            return reply(frame('❌ ᴏɴʟʏ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.'));
+        if (!allowed) {
+            return reply(frame(
+                '❌ ᴏɴʟʏ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴs ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.'
+            ));
         }
 
         const arg = (q || '').trim().toLowerCase();
@@ -141,17 +178,22 @@ cmd({
             db.warns[from] = {};
             saveDB(db);
 
-            return reply(frame('❌ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴅɪsᴀʙʟᴇᴅ'));
+            return reply(frame(
+                '❌ ᴀɴᴛɪ sᴛᴀᴛᴜs ᴅɪsᴀʙʟᴇᴅ'
+            ));
         }
 
         if (arg === 'reset') {
             db.warns[from] = {};
             saveDB(db);
 
-            return reply(frame('✅ ᴀʟʟ ɢʀᴏᴜᴘ ᴡᴀʀɴɪɴɢs ʀᴇsᴇᴛ'));
+            return reply(frame(
+                '✅ ᴀʟʟ ɢʀᴏᴜᴘ ᴡᴀʀɴɪɴɢs ʀᴇsᴇᴛ'
+            ));
         }
 
         const mode = db.modes[from];
+
         const status = mode
             ? `✅ ᴏɴ — ${mode.toUpperCase()}`
             : '❌ ᴏғғ';
