@@ -34,9 +34,7 @@ cmd({
             ));
         }
 
-        await reply(design(
-            `│ 🔎 𝐒ᴇᴀʀᴄʜɪɴɢ...\n│ ${query}`
-        ));
+       
 
         const api =
             `https://apis.davidcyriltech.my.id/play?query=${encodeURIComponent(query)}`;
@@ -60,19 +58,11 @@ cmd({
 
         const song = data.result;
 
-        await conn.sendMessage(from, {
-            audio: {
-                url: song.download_url
-            },
-            mimetype: 'audio/mp4',
-            ptt: false
-        }, {
-            quoted: mek
-        });
+        
 
         
 const caption =
-    `╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
+    `╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
     `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || query}\n` +
     `│ 👁️ 𝐕ɪᴇᴡs: ${song.views || '-'}\n` +
     `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || '-'}\n` +
