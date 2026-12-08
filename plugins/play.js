@@ -4,7 +4,7 @@ const axios = require('axios');
 
 const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
 
-function frame(text) {
+function design(text) {
     return `
 ╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
 ${text}
@@ -13,67 +13,55 @@ ${FOOTER}`;
 }
 
 async function playHandler(conn, mek, m, context) {
-    try {
-        const input = String(context.q || '').trim();
-        const chat = m.chat || mek.key.remoteJid;
+    const from = context.from || mek.key.remoteJid;
+    const q = String(context.q || '').trim();
 
-        if (!input) {
-            return await conn.sendMessage(chat, {
-                text: frame(
+    try {
+        if (!q) {
+            return await conn.sendMessage(from, {
+                text: design(
                     '│ 🎵 𝐀ᴜᴅɪo 𝐏ʟᴀʏᴇʀ\n' +
                     '│\n' +
                     '│ 𝐔sᴀɢᴇ:\n' +
-                    '│ .play AUDIO_URL\n' +
-                    '│ .gan AUDIO_URL\n' +
-                    '╰━━━━━━━━━━━━━━━━━━╯'
+                    '│ .play DIRECT_AUDIO_URL\n' +
+                    '│ .gan DIRECT_AUDIO_URL'
                 )
             }, { quoted: mek });
         }
 
-        if (!/^https:\/\/\S+$/i.test(input)) {
-            return await conn.sendMessage(chat, {
-                text: frame(
-                    '│ ❌ 𝐈ɴᴠᴀʟɪᴅ 𝐀ᴜᴅɪo 𝐔ʀʟ\n' +
-                    '│\n' +
-                    '│ 𝐏ʟᴇᴀsᴇ 𝐏ʀoᴠɪᴅᴇ 𝐀ɴ\n' +
-                    '│ 𝐀ᴜᴛʜoʀɪᴢᴇᴅ 𝐀ᴜᴅɪo 𝐋ɪɴᴋ'
+        if (!/^https?:\/\/\S+$/i.test(q)) {
+            return await conn.sendMessage(from, {
+                text: design(
+                    '│ ❌ 𝐈ɴᴠᴀʟɪᴅ 𝐋ɪɴᴋ\n' +
+                    '│ 𝐏ʀoᴠɪᴅᴇ 𝐀 𝐃ɪʀᴇᴄᴛ 𝐀ᴜᴅɪo 𝐔ʀʟ'
                 )
             }, { quoted: mek });
         }
 
-        await conn.sendMessage(chat, {
-            text: frame(
-                '│ ⏳ 𝐏ʀoᴄᴇssɪɴɢ 𝐀ᴜᴅɪo...\n' +
-                '│ 🎧 𝐏ʟᴇᴀsᴇ 𝐖ᴀɪᴛ'
-            )
+        await conn.sendMessage(from, {
+            text: design('│ ⏳ 𝐏ʀoᴄᴇssɪɴɢ 𝐀ᴜᴅɪo...')
         }, { quoted: mek });
 
-        // Check that the URL is reachable
-        const response = await axios.get(input, {
-            responseType: 'stream',
-            timeout: 30000,
-            maxContentLength: 50 * 1024 * 1024
+        const check = await axios.head(q, {
+            timeout: 20000,
+            maxRedirects: 5
         });
 
         const contentType = String(
-            response.headers['content-type'] || ''
-        );
+            check.headers['content-type'] || ''
+        ).toLowerCase();
 
         if (!contentType.startsWith('audio/')) {
-            response.data.destroy();
-
-            return await conn.sendMessage(chat, {
-                text: frame(
-                    '│ ❌ 𝐋ɪɴᴋ 𝐈s 𝐍oᴛ 𝐀ᴜᴅɪo\n' +
-                    '│ 𝐏ʀoᴠɪᴅᴇ 𝐀 𝐃ɪʀᴇᴄᴛ 𝐀ᴜᴅɪo 𝐋ɪɴᴋ'
+            return await conn.sendMessage(from, {
+                text: design(
+                    '│ ❌ 𝐍oᴛ 𝐀ɴ 𝐀ᴜᴅɪo 𝐅ɪʟᴇ\n' +
+                    '│ 𝐏ʟᴇᴀsᴇ 𝐂ʜᴇᴄᴋ 𝐘oᴜʀ 𝐋ɪɴᴋ'
                 )
             }, { quoted: mek });
         }
 
-        response.data.destroy();
-
-        await conn.sendMessage(chat, {
-            audio: { url: input },
+        await conn.sendMessage(from, {
+            audio: { url: q },
             mimetype: contentType,
             fileName: 'AHMED-MD-Audio',
             ptt: false
@@ -82,23 +70,18 @@ async function playHandler(conn, mek, m, context) {
     } catch (error) {
         console.log('AHMED PLAY ERROR:', error.message);
 
-        await conn.sendMessage(
-            m.chat || mek.key.remoteJid,
-            {
-                text: frame(
-                    '│ ❌ 𝐀ᴜᴅɪo 𝐒ᴇɴᴅ 𝐅ᴀɪʟᴇᴅ\n' +
-                    '│\n' +
-                    '│ 𝐏ʟᴇᴀsᴇ 𝐂ʜᴇᴄᴋ 𝐓ʜᴇ 𝐋ɪɴᴋ
-                )
-            },
-            { quoted: mek }
-        );
+        await conn.sendMessage(from, {
+            text: design(
+                '│ ❌ 𝐀ᴜᴅɪo 𝐒ᴇɴᴅ 𝐅ᴀɪʟᴇᴅ\n' +
+                '│ 𝐂ʜᴇᴄᴋ 𝐘oᴜʀ 𝐀ᴜᴅɪo 𝐋ɪɴᴋ'
+            )
+        }, { quoted: mek });
     }
 }
 
 cmd({
     pattern: 'play',
-    alias: ['alexa', 'song', 'music'],
+    alias: ['gana', 'song', 'music'],
     desc: 'Send authorized audio',
     category: 'download',
     react: '🎵',
