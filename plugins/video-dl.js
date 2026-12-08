@@ -1,16 +1,14 @@
 
 const { cmd } = require('../command');
 const axios = require('axios');
-const yts = require('yt-search');
 
-const API_ENDPOINT = 'https://knightbotapi.stream/api/download/ytmp4';
-const API_KEY = 'knight';
 const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
+const MAX_SIZE = 100 * 1024 * 1024;
 
 cmd({
     pattern: 'video',
-    alias: ['mp4','vid','ytmp4'],
-    desc: 'Search and send video',
+    alias: ['mp4','ytmp4','vid','playvid','playvideo',,'ytv'],
+    desc: 'Send an authorized MP4 video',
     category: 'download',
     react: '🎬',
     filename: __filename
@@ -23,61 +21,55 @@ cmd({
             mek?.message?.extendedTextMessage?.text ||
             '';
 
-        const query = body
+        const url = body
             .replace(/^[.!/]?(video|mp4)\s*/i, '')
             .trim();
 
-        if (!query) {
+        if (!url) {
             return reply(
                 '╭━━〔 𝐕ɪᴅᴇᴏ 𝐃ᴏᴡɴʟᴏᴀᴅᴇʀ 〕━━╮\n' +
-                '┃ .video cartoon\n' +
-                '┃ .mp4 cartoon\n' +
-                '╰━━━━━━━━━━━━━━━━━━╯\n' + FOOTER
+                '┃ .video https://example.com/video.mp4\n' +
+                '┃ .mp4 https://example.com/video.mp4\n' +
+                '╰━━━━━━━━━━━━━━━━━━━━╯\n' +
+                FOOTER
             );
         }
 
-        await reply('🔎 𝐒ᴇᴀʀᴄʜɪɴɢ 𝐕ɪᴅᴇᴏ...');
-
-        const search = await yts(query);
-        const video = search.videos?.[0];
-
-        if (!video) {
-            return reply('❌ 𝐍ᴏ 𝐕ɪᴅᴇᴏ 𝐅ᴏᴜɴᴅ.\n' + FOOTER);
+        if (!/^https?:\/\//i.test(url)) {
+            return reply(
+                '❌ Name-based search needs an authorized video search and delivery provider.\n' +
+                FOOTER
+            );
         }
 
-        // Request the configured video provider.
-        const apiResponse = await axios.get(API_ENDPOINT, {
-            params: {
-                apikey: API_KEY,
-                format: '480p',
-                url: video.url
-            },
-            timeout: 120000,
+        await reply('⏳ 𝐅ᴇᴛᴄʜɪɴɢ 𝐕ɪᴅᴇᴏ...');
+
+        const response = await axios.get(url, {
             responseType: 'arraybuffer',
-            maxContentLength: 64 * 1024 * 1024
+            timeout: 120000,
+            maxContentLength: MAX_SIZE,
+            maxBodyLength: MAX_SIZE,
+            validateStatus: status => status >= 200 && status < 300
         });
 
-        const contentType =
-            apiResponse.headers['content-type'] || '';
+        const contentType = String(
+            response.headers['content-type'] || ''
+        ).toLowerCase();
 
-        if (!contentType.includes('video/')) {
-            throw new Error(
-                'Video provider did not return a video file. API access or response format may be incompatible.'
-            );
+        if (!contentType.startsWith('video/')) {
+            throw new Error('Link did not return a video file.');
         }
 
-        const buffer = Buffer.from(apiResponse.data);
+        const buffer = Buffer.from(response.data);
 
         if (!buffer.length) {
-            throw new Error('Empty video response.');
+            throw new Error('Video file is empty.');
         }
 
         const caption =
             '╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n' +
-            `┃ 🎬 𝐓ɪᴛʟᴇ: ${video.title}\n` +
-            `┃ ⏱️ 𝐃ᴜʀᴀᴛɪᴏɴ: ${video.timestamp || 'Unknown'}\n` +
-            `┃ 👁️ 𝐕ɪᴇᴡs: ${video.views || 'Unknown'}\n` +
-            `┃ 📺 𝐂ʜᴀɴɴᴇʟ: ${video.author?.name || 'Unknown'}\n` +
+            '┃ 🎬 𝐕ɪᴅᴇᴏ\n' +
+            '┃ 📁 𝐅ɪʟᴇ: AHMED-MD.mp4\n' +
             '╰━━━━━━━━━━━━━━━━━━╯\n' +
             FOOTER;
 
@@ -89,7 +81,7 @@ cmd({
         }, { quoted: mek });
 
     } catch (error) {
-        console.error('VIDEO PLUGIN ERROR:', error);
+        console.error('[AHMED-MD VIDEO]', error);
 
         return reply(
             '❌ 𝐕ɪᴅᴇᴏ 𝐅ᴀɪʟᴇᴅ\n\n' +
