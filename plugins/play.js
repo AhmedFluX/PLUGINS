@@ -22,7 +22,7 @@ function getDownloadUrl(result) {
         result.dl_url ||
         result.dl ||
         result.url ||
-        result.link ||
+        result.link ||U
         result.audio || '';
 }
 
@@ -53,8 +53,9 @@ async function getJson(url) {
 }
 
 async function playHandler(message, match) {
-    const input = (match || '').trim();
-
+    const input = Array.isArray(match)
+    ? match.join(' ').trim()
+    : String(match || '').trim();
     if (!input) {
         return message.send(FRAME(
             '│ 🎧 𝐌ᴜsɪᴄ 𝐃oᴡɴʟoᴀᴅᴇʀ\n' +
