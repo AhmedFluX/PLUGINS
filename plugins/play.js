@@ -70,15 +70,37 @@ cmd({
             quoted: mek
         });
 
-        const caption =
-            `╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
-            `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || query}\n` +
-            `│ 👁️ 𝐕ɪᴇᴡs: ${song.views || '-'}\n` +
-            `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || '-'}\n` +
-            `│ 🔗 𝐔ʀʟ: ${song.video_url || '-'}\n` +
-            `╰━━━━━━━━━━━━━━━━━━╯${FOOTER}`;
+        
+const caption =
+    `╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
+    `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || query}\n` +
+    `│ 👁️ 𝐕ɪᴇᴡs: ${song.views || '-'}\n` +
+    `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || '-'}\n` +
+    `│ 🔗 𝐔ʀʟ: ${song.video_url || '-'}\n` +
+    `╰━━━━━━━━━━━━━━━━━━╯\n\n` +
+    `© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`;
 
-        await reply(caption);
+const thumbnail =
+    song.thumbnail ||
+    song.thumbnail_url ||
+    song.image;
+
+if (thumbnail) {
+    await conn.sendMessage(from, {
+        image: { url: thumbnail },
+        caption: caption
+    }, { quoted: mek });
+} else {
+    await reply(caption);
+}
+
+// Audio comes AFTER song details
+await conn.sendMessage(from, {
+    audio: { url: song.download_url },
+    mimetype: 'audio/mp4',
+    ptt: false
+}, { quoted: mek });
+
 
     } catch (error) {
         console.log('AHMED PLAY ERROR:', error.message);
