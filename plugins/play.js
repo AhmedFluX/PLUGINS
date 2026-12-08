@@ -2,88 +2,91 @@
 const { cmd } = require('../command');
 const axios = require('axios');
 
-const FOOTER = '© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
+const FOOTER = '\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ';
 
 function design(text) {
-    return `
-╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
+    return `╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮
 ${text}
-╰━━━━━━━━━━━━━━━━━━╯
-${FOOTER}`;
-}
-
-async function playHandler(conn, mek, m, context) {
-    const from = context.from || mek.key.remoteJid;
-    const q = String(context.q || '').trim();
-
-    try {
-        if (!q) {
-            return await conn.sendMessage(from, {
-                text: design(
-                    '│ 🎵 𝐀ᴜᴅɪo 𝐏ʟᴀʏᴇʀ\n' +
-                    '│\n' +
-                    '│ 𝐔sᴀɢᴇ:\n' +
-                    '│ .play DIRECT_AUDIO_URL\n' +
-                    '│ .gan DIRECT_AUDIO_URL'
-                )
-            }, { quoted: mek });
-        }
-
-        if (!/^https?:\/\/\S+$/i.test(q)) {
-            return await conn.sendMessage(from, {
-                text: design(
-                    '│ ❌ 𝐈ɴᴠᴀʟɪᴅ 𝐋ɪɴᴋ\n' +
-                    '│ 𝐏ʀoᴠɪᴅᴇ 𝐀 𝐃ɪʀᴇᴄᴛ 𝐀ᴜᴅɪo 𝐔ʀʟ'
-                )
-            }, { quoted: mek });
-        }
-
-        await conn.sendMessage(from, {
-            text: design('│ ⏳ 𝐏ʀoᴄᴇssɪɴɢ 𝐀ᴜᴅɪo...')
-        }, { quoted: mek });
-
-        const check = await axios.head(q, {
-            timeout: 20000,
-            maxRedirects: 5
-        });
-
-        const contentType = String(
-            check.headers['content-type'] || ''
-        ).toLowerCase();
-
-        if (!contentType.startsWith('audio/')) {
-            return await conn.sendMessage(from, {
-                text: design(
-                    '│ ❌ 𝐍oᴛ 𝐀ɴ 𝐀ᴜᴅɪo 𝐅ɪʟᴇ\n' +
-                    '│ 𝐏ʟᴇᴀsᴇ 𝐂ʜᴇᴄᴋ 𝐘oᴜʀ 𝐋ɪɴᴋ'
-                )
-            }, { quoted: mek });
-        }
-
-        await conn.sendMessage(from, {
-            audio: { url: q },
-            mimetype: contentType,
-            fileName: 'AHMED-MD-Audio',
-            ptt: false
-        }, { quoted: mek });
-
-    } catch (error) {
-        console.log('AHMED PLAY ERROR:', error.message);
-
-        await conn.sendMessage(from, {
-            text: design(
-                '│ ❌ 𝐀ᴜᴅɪo 𝐒ᴇɴᴅ 𝐅ᴀɪʟᴇᴅ\n' +
-                '│ 𝐂ʜᴇᴄᴋ 𝐘oᴜʀ 𝐀ᴜᴅɪo 𝐋ɪɴᴋ'
-            )
-        }, { quoted: mek });
-    }
+╰━━━━━━━━━━━━━━━━━━╯${FOOTER}`;
 }
 
 cmd({
     pattern: 'play',
-    alias: ['gana', 'song', 'music'],
-    desc: 'Send authorized audio',
-    category: 'download',
+    alias: ['gan', 'song', 'music', 'ytmp3'],
     react: '🎵',
+    desc: 'Search and play a song',
+    category: 'music',
+    use: '.play Believer',
     filename: __filename
-}, playHandler);
+}, async (conn, mek, m, { from, reply }) => {
+    try {
+        const body = m.body || '';
+        const query = body
+            .replace(/^[.!#/]?(play|gan|song|music|ytmp3)\s*/i, '')
+            .trim();
+
+        if (!query) {
+            return reply(design(
+                '│ 🎵 𝐌ᴜsɪᴄ 𝐏ʟᴀʏᴇʀ\n│\n' +
+                '│ 𝐔sᴀɢᴇ:\n' +
+                '│ .play Believer\n' +
+                '│ .gan Sajde'
+            ));
+        }
+
+        await reply(design(
+            `│ 🔎 𝐒ᴇᴀʀᴄʜɪɴɢ...\n│ ${query}`
+        ));
+
+        const api =
+            `https://apis.davidcyriltech.my.id/play?query=${encodeURIComponent(query)}`;
+
+        const response = await axios.get(api, {
+            timeout: 30000
+        });
+
+        const data = response.data;
+
+        if (
+            !data ||
+            !data.status ||
+            !data.result ||
+            !data.result.download_url
+        ) {
+            return reply(design(
+                `│ ❌ 𝐍o 𝐒oɴɢ 𝐅oᴜɴᴅ\n│ ${query}`
+            ));
+        }
+
+        const song = data.result;
+
+        await conn.sendMessage(from, {
+            audio: {
+                url: song.download_url
+            },
+            mimetype: 'audio/mp4',
+            ptt: false
+        }, {
+            quoted: mek
+        });
+
+        const caption =
+            `╭━━〔 💎 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
+            `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || query}\n` +
+            `│ 👁️ 𝐕ɪᴇᴡs: ${song.views || '-'}\n` +
+            `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || '-'}\n` +
+            `│ 🔗 𝐔ʀʟ: ${song.video_url || '-'}\n` +
+            `╰━━━━━━━━━━━━━━━━━━╯${FOOTER}`;
+
+        await reply(caption);
+
+    } catch (error) {
+        console.log('AHMED PLAY ERROR:', error.message);
+
+        await reply(design(
+            '│ ❌ 𝐏ʟᴀʏ 𝐅ᴀɪʟᴇᴅ\n' +
+            '│ 𝐀ᴘɪ 𝐌ɪɢʜᴛ 𝐁ᴇ 𝐔ɴᴀᴠᴀɪʟᴀʙʟᴇ\n' +
+            '│ 𝐓ʀʏ 𝐀ɢᴀɪɴ 𝐋ᴀᴛᴇʀ'
+        ));
+    }
+});
