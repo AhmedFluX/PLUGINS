@@ -12,7 +12,7 @@ ${text}
 
 cmd({
     pattern: 'play',
-    alias: ['gan', 'song', 'music', 'ytmp3'],
+    alias: ['gana', 'song', 'music', 'alexa' , 'ytmp3'],
     react: '🎵',
     desc: 'Search and play a song',
     category: 'music',
