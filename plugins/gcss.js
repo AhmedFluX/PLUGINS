@@ -1,68 +1,68 @@
 const { cmd } = require('../command')
 
+const FOOTER = "\n\n© ᴘᴏᴡᴇʀᴇᴅ ʙʏ ᴀʜᴍᴇᴅ-ᴍᴅ";
+
 cmd({
     pattern: 'gcss',
-    desc: 'Update all groups status',
+    desc: 'ᴜᴘᴅᴀᴛᴇ ᴀʟʟ ɢʀᴏᴜᴘs sᴛᴀᴛᴜs',
     category: 'owner',
     react: '📢',
     filename: __filename
-}, async (conn, mek, m, { reply, isOwner, quoted }) => {
+}, async (conn, mek, m, { reply, isCreator, isOwner, quoted }) => {
     try {
-        if (!isOwner) return reply('❌ Sirf owner ye command use kar sakta hai.')
+        // ─── ғɪxᴇᴅ ᴏᴡɴᴇʀ ᴄʜᴇᴄᴋ ───
+        const isBotOwner = isCreator || isOwner;
+        if (!isBotOwner) return reply('*❌ ᴏɴʟʏ ᴏᴡɴᴇʀ ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ*' + FOOTER);
 
         if (!quoted) {
             return reply(
-`╭━━〔 📢 AHMED-MD GC STATUS 〕━━╮
+`╭━━〔 📢 ᴀʜᴍᴇᴅ-ᴍᴅ ɢᴄ sᴛᴀᴛᴜs 〕━━╮
 ┃
-┃ ❌ Kisi message pe reply karke likho:
-┃ ✦ .gcss
+┃ ❌ ʀᴇᴘʟʏ ᴛᴏ ᴀɴʏ ᴍᴇssᴀɢᴇ ᴀɴᴅ ᴛʏᴘᴇ:
+┃ ✦ .ɢᴄss
 ┃
-┃ Example: Kisi text pe reply karke
-┃ .gcss likho wo text sare
-┃ groups ka Status lag jayega.
+┃ ᴇxᴀᴍᴘʟᴇ: ʀᴇᴘʟʏ ᴛᴏ ᴀɴʏ ᴛᴇxᴛ
+┃ ᴀɴᴅ ᴛʏᴘᴇ .ɢᴄss, ᴛʜᴀᴛ ᴛᴇxᴛ
+┃ ᴡɪʟʟ ʙᴇ sᴇᴛ ᴀs sᴛᴀᴛᴜs ᴏғ
+┃ ᴀʟʟ ɢʀᴏᴜᴘs.
 ┃
-╰━━━━━━━━━━━━━━━━━━━━╯
-
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
+╰━━━━━━━━━━━━━━━━━━━━╯` + FOOTER
             )
         }
 
         const groupsObj = await conn.groupFetchAllParticipating()
         const groups = Object.values(groupsObj)
 
-        if (!groups.length) return reply('❌ Bot kisi group me nahi hai.')
+        if (!groups.length) return reply('*❌ ʙᴏᴛ ɪs ɴᴏᴛ ɪɴ ᴀɴʏ ɢʀᴏᴜᴘ*' + FOOTER);
 
-        const statusText = quoted.text || quoted.body || ''
+        const statusText = quoted.text || quoted.body || quoted.msg || '';
 
-        if (!statusText) return reply('❌ Status ke liye text chahiye.')
+        if (!statusText) return reply('*❌ ᴛᴇxᴛ ɪs ʀᴇǫᴜɪʀᴇᴅ ғᴏʀ sᴛᴀᴛᴜs*' + FOOTER);
 
-        await reply(`⏳ ${groups.length} groups ka Status update kar raha hoon...`)
+        await reply(`*⏳ ᴜᴘᴅᴀᴛɪɴɢ sᴛᴀᴛᴜs ᴏғ ${groups.length} ɢʀᴏᴜᴘs...*` + FOOTER);
 
         let updated = 0
 
         for (const g of groups) {
             try {
-                // Yehi AHMII ke groupStatus() ka AHMED-MD version hai
                 await conn.groupUpdateDescription(g.id, statusText)
                 updated++
             } catch (e) {
-                console.log('AHMED-MD GCSS SKIP:', g.id, e.message)
+                console.log('ᴀʜᴍᴇᴅ-ᴍᴅ ɢᴄss sᴋɪᴘ:', g.id, e.message)
             }
         }
 
         await reply(
-`╭━━〔 ✅ AHMED-MD GC STATUS 〕━━╮
+`╭━━〔 ✅ ᴀʜᴍᴇᴅ-ᴍᴅ ɢᴄ sᴛᴀᴛᴜs 〕━━╮
 ┃
-┃ ✅ Status Updated: ${updated}/${groups.length} Groups
-┃ 📝 New Status: ${statusText}
+┃ ✅ sᴛᴀᴛᴜs ᴜᴘᴅᴀᴛᴇᴅ: ${updated}/${groups.length} ɢʀᴏᴜᴘs
+┃ 📝 ɴᴇᴡ sᴛᴀᴛᴜs: ${statusText}
 ┃
-╰━━━━━━━━━━━━━━━━━━━━╯
-
-© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`
+╰━━━━━━━━━━━━━━━━━━━━╯` + FOOTER
         )
 
     } catch (e) {
-        console.log('AHMED-MD GCSS ERROR:', e)
-        reply(`❌ *GC Status Failed*\n\n${e.message}\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`)
+        console.log('ᴀʜᴍᴇᴅ-ᴍᴅ ɢᴄss ᴇʀʀᴏʀ:', e)
+        reply(`*❌ ɢᴄ sᴛᴀᴛᴜs ғᴀɪʟᴇᴅ*\n\n${e.message}` + FOOTER)
     }
-}) 
+})
