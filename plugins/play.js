@@ -12,7 +12,7 @@ ${text}
 
 cmd({
     pattern: 'play',
-    alias: ['gana', 'song', 'music', 'alexa' , 'ytmp3'],
+    alias: ['gana', 'song', 'music', 'alexa', 'ytmp3'],
     react: '🎵',
     desc: 'Search and play a song',
     category: 'music',
@@ -22,7 +22,7 @@ cmd({
     try {
         const body = m.body || '';
         const query = body
-            .replace(/^[.!#/]?(play|gan|song|music|ytmp3)\s*/i, '')
+            .replace(/^[.!#/]?(play|gana|gan|song|music|alexa|ytmp3)\s*/i, '')
             .trim();
 
         if (!query) {
@@ -30,67 +30,96 @@ cmd({
                 '│ 🎵 𝐌ᴜsɪᴄ 𝐏ʟᴀʏᴇʀ\n│\n' +
                 '│ 𝐔sᴀɢᴇ:\n' +
                 '│ .play Believer\n' +
-                '│ .gan Sajde'
+                '│ .song Sajde'
             ));
         }
 
-       
-
-        const api =
+        // STEP 1: SEARCH SONG (ORIGINAL API)
+        const searchApi =
             `https://apis.davidcyriltech.my.id/play?query=${encodeURIComponent(query)}`;
 
-        const response = await axios.get(api, {
+        const searchResponse = await axios.get(searchApi, {
             timeout: 30000
         });
 
-        const data = response.data;
+        const searchData = searchResponse.data;
 
         if (
-            !data ||
-            !data.status ||
-            !data.result ||
-            !data.result.download_url
+            !searchData ||
+            !searchData.status ||
+            !searchData.result
         ) {
             return reply(design(
                 `│ ❌ 𝐍o 𝐒oɴɢ 𝐅oᴜɴᴅ\n│ ${query}`
             ));
         }
 
-        const song = data.result;
+        const searchResult = searchData.result;
 
-        
+        // Get YouTube URL from search result
+        const videoUrl =
+            searchResult.video_url ||
+            searchResult.url;
 
-        
-const caption =
-    `╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
-    `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || query}\n` +
-    `│ 👁️ 𝐕ɪᴇᴡs: ${song.views || '-'}\n` +
-    `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || '-'}\n` +
-    `│ 🔗 𝐔ʀʟ: ${song.video_url || '-'}\n` +
-    `╰━━━━━━━━━━━━━━━━━━╯\n\n` +
-    `© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`;
+        if (!videoUrl) {
+            return reply(design(
+                '│ ❌ 𝐘oᴜTᴜʙᴇ 𝐔ʀʟ 𝐍oᴛ 𝐅oᴜɴᴅ'
+            ));
+        }
 
-const thumbnail =
-    song.thumbnail ||
-    song.thumbnail_url ||
-    song.image;
+        // STEP 2: DOWNLOAD AUDIO (KNIGHTBOT API)
+        const downloadResponse = await axios.get(
+            'https://knightbotapi.stream/api/download/ytaudio',
+            {
+                params: {
+                    apikey: 'knight',
+                    format: '128kbps',
+                    url: videoUrl
+                },
+                timeout: 60000
+            }
+        );
 
-if (thumbnail) {
-    await conn.sendMessage(from, {
-        image: { url: thumbnail },
-        caption: caption
-    }, { quoted: mek });
-} else {
-    await reply(caption);
-}
+        const { success, result } = downloadResponse.data;
 
-// Audio comes AFTER song details
-await conn.sendMessage(from, {
-    audio: { url: song.download_url },
-    mimetype: 'audio/mp4',
-    ptt: false
-}, { quoted: mek });
+        if (!success || !result || !result.download) {
+            return reply(design(
+                '│ ❌ 𝐀ᴜᴅɪo 𝐃oᴡɴʟoᴀᴅ 𝐅ᴀɪʟᴇᴅ'
+            ));
+        }
 
+        const song = result;
+
+        // STEP 3: SONG DETAILS
+        const caption =
+            `╭━━〔 𝐀𝐇𝐌𝐄𝐃-𝐌𝐃 〕━━╮\n` +
+            `│ 🎵 𝐓ɪᴛʟᴇ: ${song.title || searchResult.title || query}\n` +
+            `│ 👁️ 𝐕ɪᴇᴡs: ${searchResult.views || '-'}\n` +
+            `│ ⏱️ 𝐃ᴜʀᴀᴛɪoɴ: ${song.duration || searchResult.duration || '-'}\n` +
+            `│ 🔗 𝐔ʀʟ: ${song.url || videoUrl}\n` +
+            `╰━━━━━━━━━━━━━━━━━━╯${FOOTER}`;
+
+        const thumbnail =
+            song.thumbnail ||
+            searchResult.thumbnail ||
+            searchResult.thumbnail_url ||
+            searchResult.image;
+
+        if (thumbnail) {
+            await conn.sendMessage(from, {
+                image: { url: thumbnail },
+                caption: caption
+            }, { quoted: mek });
+        } else {
+            await reply(caption);
+        }
+
+        // STEP 4: SEND AUDIO AFTER DETAILS
+        await conn.sendMessage(from, {
+            audio: { url: song.download },
+            mimetype: 'audio/mpeg',
+            ptt: false
+        }, { quoted: mek });
 
     } catch (error) {
         console.log('AHMED PLAY ERROR:', error.message);
