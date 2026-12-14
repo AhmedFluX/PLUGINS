@@ -137,8 +137,8 @@ ${DESCRIPTION}
             forwardingScore: 999,
             isForwarded: true,
             forwardedNewsletterMessageInfo: {
-                newsletterJid: '120363429311414073@newsletter',
-                newsletterName: 'AHMED-MD SUPPORT',
+                newsletterJid: '120363428371539684@newsletter',
+                newsletterName: '𝐀𝐇𝐌𝐄𝐃-𝐌𝐃',
                 serverMessageId: 143
             }
         }
