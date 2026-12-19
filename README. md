@@ -1,1 +1,12 @@
-# Hsdj1-
+# AHMED-MD Plugins — Five ESM Bundles
+
+This archive contains exactly five plugin bundle files (`plugins-1.js` through `plugins-5.js`). Each bundle embeds 38 original plugin modules in isolated ESM data modules, so their local variable names cannot collide.
+
+- Put the five files in the bot `plugins/` directory.
+- Keep `lib/newsletters.js` in the bot `lib/` directory if the core uses it.
+- The bundles are ESM entry points. A scoped `createRequire` bridge is retained inside each embedded plugin to preserve legacy CommonJS dependency and `../command` compatibility.
+- Baileys imports are converted to native dynamic ESM imports and resolved from the bot project.
+- One exact byte-identical empty duplicate was omitted; all other source plugin entries were retained.
+- `edit-image.js` was only 8 bytes in the supplied archive; it remains included as-is, without inventing missing code.
+
+Syntax checks cover the five ESM entry points. Individual plugins with pre-existing syntax/runtime errors are caught and logged at load time so they do not prevent the other plugin modules from loading. External APIs and dependencies still require runtime verification in the deployed bot.
