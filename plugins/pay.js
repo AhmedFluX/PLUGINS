@@ -10,7 +10,7 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, reply, text }) => {
     try {
-        const footer = "\n\n© POWERED BY AHMED-MD";
+        const footer = "\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ";
 
         if (!isCreator) return await reply("*📛 Owner Only Command*" + footer);
 
@@ -80,7 +80,7 @@ cmd({
 
     } catch (error) {
         console.error("paymsg Error:", error);
-        await reply(`💢 Error: ${error.message}` + "\n\n© POWERED BY AHMED-MD");
+        await reply(`💢 Error: ${error.message}` + "\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ");
     }
 });
 
@@ -94,7 +94,7 @@ cmd({
     filename: __filename
 }, async (conn, mek, m, { from, isCreator, reply, text }) => {
     try {
-        const footer = "\n\n© POWERED BY AHMED-MD";
+        const footer = "\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ";
 
         if (!isCreator) return await reply("*📛 Owner Only Command*" + footer);
 
@@ -177,6 +177,6 @@ cmd({
 
     } catch (error) {
         console.error("payall Error:", error);
-        await reply(`💢 Error: ${error.message}` + "\n\n© POWERED BY AHMED-MD");
+        await reply(`💢 Error: ${error.message}` + "\n\n© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ");
     }
 });
