@@ -1,0 +1,6 @@
+{
+  "name": "ahmed-md-plugins-esm-bundles",
+  "private": true,
+  "type": "module",
+  "description": "AHMED-MD plugins packaged into five ESM bundle modules"
+}
