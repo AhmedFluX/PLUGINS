@@ -1,0 +1,339 @@
+const { cmd, commands } = require('../command');
+const axios = require('axios');
+const { lidToPhone } = require('../lib/functions');
+
+// Base URL for server list API
+const BASE_URL = 'https://ahmed-md.vercel.app';
+const FOOTER = `© 𝐏oᴡᴇʀᴇᴅ 𝐁ʏ 𝐀нᴍᴇᴅ`;
+
+// Function to fetch server list from API
+async function getServers() {
+    try {
+        const response = await axios.get(`${BASE_URL}/servers`, { timeout: 10000 });
+        return response.data;
+    } catch (error) {
+        console.error("Error fetching servers:", error);
+        throw error;
+    }
+}
+
+// Function to get status emoji based on count
+function getCountStatus(count) {
+    if (count === 50) return '🔴';
+    if (count >= 40) return '🟣';
+    if (count >= 30) return '🟡';
+    if (count >= 20) return '🟠';
+    if (count >= 10) return '🔵';
+    return '🟢';
+}
+
+// Helper function to extract channel info from link
+async function getChannelInfo(conn, input) {
+    let channelJid;
+    let channelName = '';
+    let inviteId = null;
+    
+    if (input.includes('whatsapp.com/channel/')) {
+        const match = input.match(/whatsapp\.com\/channel\/([\w-]+)/);
+        if (!match) return null;
+        
+        inviteId = match[1];
+        
+        try {
+            const metadata = await conn.newsletterMetadata("invite", inviteId);
+            channelJid = metadata.id;
+            channelName = metadata.name || 'Unknown';
+        } catch (e) {
+            return null;
+        }
+    } else if (input.includes('@newsletter')) {
+        channelJid = input;
+        channelName = input.split('@')[0];
+    } else {
+        return null;
+    }
+    
+    return { channelJid, channelName, inviteId };
+}
+
+// Validate channel post URL format
+function isValidChannelPostUrl(url) {
+    const pattern = /^https?:\/\/(?:www\.)?whatsapp\.com\/channel\/[a-zA-Z0-9]+\/\d+$/;
+    return pattern.test(url);
+}
+
+// Extract channel ID and post ID from URL
+function extractIdsFromUrl(url) {
+    const match = url.match(/\/channel\/([a-zA-Z0-9]+)\/(\d+)/);
+    if (match) {
+        return {
+            channelId: match[1],
+            postId: match[2]
+        };
+    }
+    return null;
+}
+
+// Parse emojis
+function parseEmojis(input) {
+    let emojis = [];
+    const parts = input.split(',').map(p => p.trim()).filter(p => p);
+    
+    for (const part of parts) {
+        const emojiRegex = /[\p{Emoji}\u200d]/u;
+        if (emojiRegex.test(part)) {
+            emojis.push(part);
+        }
+    }
+    
+    return emojis;
+}
+
+// Validate emojis format
+function validateEmojis(emojis) {
+    if (!emojis || emojis.length === 0) {
+        return {
+            valid: false,
+            error: `❌ *No valid emojis found!*\n*Example:* .chreact https://whatsapp.com/channel/ID/123 😂,❤️,🔥\n\n${FOOTER}`
+        };
+    }
+    
+    const consecutiveEmojisRegex = /[\p{Emoji}\u200d]{2,}/u;
+    const hasConsecutive = emojis.some(e => consecutiveEmojisRegex.test(e));
+    
+    if (hasConsecutive) {
+        return {
+            valid: false,
+            error: `❌ *Invalid format! Please separate all emojis with commas*\n*Example:* .chreact link 😂,❤️,🔥,👏,😮\n\n${FOOTER}`
+        };
+    }
+    
+    return { valid: true, emojis };
+}
+
+// ==================== STATUS COMMAND ====================
+
+
+// ==================== PAIR COMMAND ====================
+cmd({
+    pattern: "pair",
+    alias: ["getpair", "clonebot"],
+    react: "✅",
+    desc: "Get pairing code for AHMED-MD",
+    category: "owner",
+    use: ".pair 923306137XXX",
+    filename: __filename
+}, async (conn, mek, m, { from, args, sender, senderNumber, reply, react }) => {
+    try {
+        await react('⏳');
+        
+        let phoneNumber;
+        
+        if (args[0]) {
+            phoneNumber = args[0].trim().replace(/[^0-9]/g, '');
+        } else {
+            if (sender.includes('@lid')) {
+                try {
+                    const convertedNumber = await lidToPhone(conn, sender);
+                    if (convertedNumber) {
+                        phoneNumber = convertedNumber.replace(/[^0-9]/g, '');
+                    } else {
+                        phoneNumber = senderNumber;
+                    }
+                } catch (e) {
+                    phoneNumber = senderNumber;
+                }
+            } else {
+                phoneNumber = senderNumber;
+            }
+        }
+
+        if (!phoneNumber || phoneNumber.length < 10 || phoneNumber.length > 15) {
+            await react('❌');
+            return reply(`❌ Please provide a valid phone number without +\nExample: .pair 9233061XXX\n\n${FOOTER}`);
+        }
+
+        const serversData = await getServers();
+        
+        if (!serversData || !serversData.servers) {
+            await react('❌');
+            return reply(`❌ *Failed to fetch server list!*\n\n${FOOTER}`);
+        }
+        
+        const servers = serversData.servers;
+        
+        if (servers.length === 0) {
+            await react('❌');
+            return reply(`❌ *No servers available!*\n\n${FOOTER}`);
+        }
+        
+        const randomIndex = Math.floor(Math.random() * servers.length);
+        const selectedServer = servers[randomIndex];
+        const selectedServerUrl = selectedServer.url;
+        
+        const response = await axios.get(`${selectedServerUrl}/code`, {
+            params: { number: phoneNumber },
+            timeout: 20000
+        });
+
+        if (!response.data || !response.data.code) {
+            await react('❌');
+            return reply(`❌ Failed to retrieve pairing code. Please try again later.\n\n${FOOTER}`);
+        }
+
+        const pairingCode = response.data.code;
+        
+        await react('✅');
+        
+        await reply(`> *AHMED-MD PAIRING CODE*\n\n*Your pairing code is:* ${pairingCode}\n\n${FOOTER}`);
+
+        await reply(pairingCode);
+
+    } catch (error) {
+        console.error("Pair command error:", error);
+        await react('❌');
+        
+        let errorMessage = "❌ An error occurred while getting pairing code. Please try again later.";
+        
+        if (error.response) {
+            errorMessage = `❌ Server error: ${error.response.status}`;
+        } else if (error.request) {
+            errorMessage = "❌ No response from server. Server might be offline.";
+        }
+        
+        await reply(`${errorMessage}\n\n${FOOTER}`);
+    }
+});
+
+// ==================== CHREACT COMMAND - FIXED DIRECT ====================
+cmd({
+    pattern: "chreact",
+    alias: ["channelreact","rp"],
+    react: "🎯",
+    desc: "React to WhatsApp channel post",
+    category: "group",
+    use: ".chreact <channel_post_url> [emojis]",
+    filename: __filename
+}, async (conn, mek, m, { from, args, reply }) => {
+    try {
+        if (!args[0]) {
+            return reply(`❌ *Please provide a channel post URL!*\n\n*Example:* \n.chreact https://whatsapp.com/channel/0029VbDRnuEDDmFTMZK8fR3S/114 ❤️\n\n${FOOTER}`);
+        }
+
+        const url = args[0];
+        if (!isValidChannelPostUrl(url)) {
+            return reply(`❌ *Invalid URL!*\n\n*Valid format:* \nhttps://whatsapp.com/channel/CHANNEL_ID/POST_ID\n\n${FOOTER}`);
+        }
+
+        const ids = extractIdsFromUrl(url);
+        if (!ids) return reply(`❌ *Failed to extract IDs!*\n\n${FOOTER}`);
+
+        let emojis = [];
+        if (args.length > 1) {
+            const remaining = args.slice(1).join(' ');
+            emojis = parseEmojis(remaining);
+        }
+        if (emojis.length === 0) emojis = ['❤️'];
+
+        const validation = validateEmojis(emojis);
+        if (!validation.valid) return reply(validation.error);
+
+        await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
+
+        // 1. Channel ka JID nikalo invite se
+        const metadata = await conn.newsletterMetadata("invite", ids.channelId);
+        if (!metadata || !metadata.id) {
+            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+            return reply(`❌ *Channel not found! Bot ne channel follow nahi kiya hoga.*\n\nPehle bot se channel follow karwao phir react karo.\n\n${FOOTER}`);
+        }
+
+        const channelJid = metadata.id;
+
+        // 2. Direct React - Baileys
+        for (const emoji of validation.emojis) {
+            try {
+                // Baileys me ye function hota hai
+                if (conn.newsletterReactMessage) {
+                    await conn.newsletterReactMessage(channelJid, ids.postId, emoji);
+                } else {
+                    // Fallback - purana method
+                    await conn.sendMessage(channelJid, { react: { text: emoji, key: { remoteJid: channelJid, id: ids.postId, fromMe: false } } });
+                }
+                await new Promise(r => setTimeout(r, 800)); // spam se bachne ke liye delay
+            } catch (e) {
+                console.log("React failed for", emoji, e.message);
+            }
+        }
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+        await reply(`✅ *Reactions sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${ids.channelId}\n📝 *Post:* ${ids.postId}\n😊 *Emojis:* ${validation.emojis.join(' ')}\n\n${FOOTER}`);
+
+    } catch (error) {
+        console.error("React post error:", error);
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        await reply(`❌ *Error processing request!*\n\n*Error:* ${error.message}\n\n${FOOTER}`);
+    }
+});
+
+// ==================== CHVOTE COMMAND - FIXED DIRECT ====================
+cmd({
+    pattern: "chvote",
+    alias: ["channelvote","pollvote","chpoll"],
+    react: "🗳️",
+    desc: "Vote on WhatsApp channel poll",
+    category: "group",
+    use: ".chvote <channel_poll_url> <option>",
+    filename: __filename
+}, async (conn, mek, m, { from, args, reply }) => {
+    try {
+        if (!args[0] || !args[1]) {
+            return reply(`❌ *Please provide poll URL + option!*\n\n*Example:*\n.chvote https://whatsapp.com/channel/0029VbDRnuEDDmFTMZK8fR3S/114 1\n.chvote https://whatsapp.com/channel/0029Vb5dDVO59PwTnL86j13J/123 2\n\n${FOOTER}`);
+        }
+
+        const url = args[0];
+        const option = args.slice(1).join(' ').trim();
+
+        if (!isValidChannelPostUrl(url)) {
+            return reply(`❌ *Invalid URL!*\n\n${FOOTER}`);
+        }
+
+        const ids = extractIdsFromUrl(url);
+        if (!ids) return reply(`❌ *Failed to extract IDs!*\n\n${FOOTER}`);
+
+        await conn.sendMessage(from, { react: { text: '⏳', key: m.key } });
+
+        const metadata = await conn.newsletterMetadata("invite", ids.channelId);
+        if (!metadata || !metadata.id) {
+            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+            return reply(`❌ *Channel not found! Bot ne channel follow nahi kiya.*\n\n${FOOTER}`);
+        }
+
+        const channelJid = metadata.id;
+
+        // Baileys Poll Vote - option number ko index me convert karo (1 -> 0)
+        let optionIndex = parseInt(option) - 1;
+        if (isNaN(optionIndex)) optionIndex = 0;
+
+        try {
+            if (conn.newsletterPollVote) {
+                await conn.newsletterPollVote(channelJid, ids.postId, [optionIndex]);
+            } else {
+                // Fallback API agar Baileys me function na ho
+                const voteUrl = `${BASE_URL}/vote?url=${encodeURIComponent(url)}&option=${encodeURIComponent(option)}`;
+                await axios.get(voteUrl, { timeout: 15000 });
+            }
+        } catch (e) {
+            console.error("Vote error:", e);
+            await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+            return reply(`❌ *Vote failed!*\n\n*Reason:* Poll post nahi hai ya option galat hai.\n*Error:* ${e.message}\n\n${FOOTER}`);
+        }
+
+        await conn.sendMessage(from, { react: { text: '✅', key: m.key } });
+        await reply(`✅ *Vote sent successfully!*\n\n📊 *Details:*\n🎯 *Channel:* ${ids.channelId}\n📝 *Poll Post:* ${ids.postId}\n🗳️ *Your Vote:* ${option}\n\n${FOOTER}`);
+
+    } catch (error) {
+        console.error("Vote post error:", error);
+        await conn.sendMessage(from, { react: { text: '❌', key: m.key } });
+        await reply(`❌ *Error processing vote!*\n\n*Error:* ${error.message}\n\n${FOOTER}`);
+    }
+});
